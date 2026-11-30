@@ -14,6 +14,13 @@
 - Descargas y canal responden HTTP 200 con tamaños correctos. La retención deja exactamente 1.3.5, 1.3.4, 1.3.3, 1.3.2 y 1.3.1; los tags de versiones antiguas se preservaron.
 - No se usó la pantalla del propietario ni se hizo prueba visual/manual de actualización o instalación en dispositivo físico. Windows no tiene firma Authenticode; SmartScreen puede mostrar un aviso.
 
+## PWA iPhone 1.3.5 (2026-11-30)
+- Actualizada desde la fuente `www/` con `node tools/build-pwa.cjs`; caché nueva `koluva-ledger-pwa-1.3.5-e569efe522f1`. El generador conserva las animaciones web visibles aunque el sistema pida reducir movimiento y mantiene el ajuste manual para desactivarlas.
+- Prueba nueva de construcción PWA; suite actual 24/24. `sw.js` y `pwa.js` pasan `node --check`; manifiesto, rutas y recursos compartidos verificados.
+- Publicación: commit `c694288` en `koluvacorp/koluvacorp`; Workers Builds de `main` terminó correctamente. `/ledger/app/`, `/sw.js`, CSS, configuración y manifest responden HTTP 200; `config.js` informa 1.3.5.
+- Enlace iPhone: https://koluva.com/ledger/app/ (Safari → Compartir → Agregar a pantalla de inicio; se actualiza al abrir).
+- No se probó manualmente en iPhone. El check del PR falló sin exponer una causa en el resumen; el despliegue de `main` sí pasó y la PWA nueva quedó verificada en producción.
+
 # Validación de Koluva Ledger 1.0.0 (18-11-2026)
 
 **Verificado automáticamente**
