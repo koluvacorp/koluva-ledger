@@ -10,6 +10,7 @@ Versión actual: **1.3.5**. Las gráficas del Resumen, Reportes y minigráficas 
 |---|---|
 | Windows x64 | https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.5/KoluvaLedger-1.3.5-Windows-x64-Setup.exe |
 | Android (APK) | https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.5/KoluvaLedger-1.3.5-Android.apk |
+| iPhone (PWA) | https://koluva.com/ledger/app/ |
 | Todas las versiones | https://github.com/koluvacorp/koluva-ledger/releases |
 
 Registro de cambios: [CHANGELOG.md](CHANGELOG.md).

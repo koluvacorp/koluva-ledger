@@ -7,6 +7,23 @@ fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive:
 const copy = (a, b) => { fs.mkdirSync(path.dirname(b), { recursive: true }); fs.copyFileSync(a, b); };
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
 for (const f of walk(www)) { const rel = path.relative(www, f).split(path.sep).join('/'); if (rel === 'index.html' || /update-public\.json$/.test(rel) && false) continue; copy(f, path.join(out, rel)); }
+// En el sitio público las animaciones siguen visibles aunque iOS informe "reducir movimiento".
+// La preferencia explícita de Ledger en "desactivado" sí se respeta.
+const cssFile = path.join(out, 'css', 'app.css'); let css = fs.readFileSync(cssFile, 'utf8');
+for (const rule of [
+  '@media (prefers-reduced-motion:reduce){:root[data-motion=system] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}:root[data-motion=system] .nav-item{--s:1!important}}',
+  '@media(prefers-reduced-motion:reduce){:root[data-motion=system] .chart-motion *{animation:none!important;transition:none!important;transform:none!important;opacity:1!important}}'
+]) {
+  if (!css.includes(rule)) throw Error('No se encontró la regla de reducción de movimiento esperada; no se generará una PWA con animaciones incompletas.');
+  css = css.replace(rule, '');
+}
+css += '\n\nbody button:not(:disabled){transform-style:preserve-3d;transition:transform .35s cubic-bezier(.2,.7,.2,1),box-shadow .28s,border-color .25s}\nbody button:not(:disabled):active{transform:scale(.975);transition-duration:.12s}\n@media(hover:hover) and (pointer:fine){body button:not(:disabled):hover{transform:perspective(900px) rotateX(2deg) rotateY(-2deg) translateY(-2px);box-shadow:0 8px 20px -13px #c8102e99}}\n';
+fs.writeFileSync(cssFile, css);
+const appJsFile = path.join(out, 'js', 'app.js'); let appJs = fs.readFileSync(appJsFile, 'utf8');
+const prefersReducedMotion = "L.motionOn = () => { const m = S.state.settings.motion; return m === 'on' || (m === 'system' && !matchMedia('(prefers-reduced-motion: reduce)').matches); };";
+if (!appJs.includes(prefersReducedMotion)) throw Error('No se encontró la preferencia de movimiento esperada; no se generará la PWA.');
+appJs = appJs.replace(prefersReducedMotion, "L.motionOn = () => { const m = S.state.settings.motion; return m === 'on' || m === 'system'; };");
+fs.writeFileSync(appJsFile, appJs);
 let html = fs.readFileSync(path.join(www, 'index.html'), 'utf8');
 html = html.replace('<meta name="color-scheme"', '<meta name="theme-color" content="#141416"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="assets/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ledger"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="color-scheme"');
 html = html.replace('</body>', '<script src="pwa.js"></script>\n</body>');
