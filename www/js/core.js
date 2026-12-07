@@ -43,6 +43,13 @@
   /* ---------- conversión de moneda: rates[X] = cuánto vale 1 X en la moneda base ---------- */
   const toBase = (state, amt, cur) => (!cur || cur === state.settings.currency) ? amt : amt * (Number(state.rates[cur]) > 0 ? Number(state.rates[cur]) : 1);
 
+  /* entre dos monedas; NaN si falta una tasa (no asumir 1:1) */
+  function convert(state, amt, from, to) {
+    if (from === to) return amt;
+    const rate = c => c === state.settings.currency ? 1 : Number(state.rates[c]) > 0 ? Number(state.rates[c]) : NaN;
+    return round2(amt * rate(from) / rate(to));
+  }
+
   /* ---------- saldos ---------- */
   function accountBalance(state, id, upTo) {
     const a = state.accounts.find(x => x.id === id); if (!a) return 0;
@@ -119,6 +126,12 @@
       r.lastGen = upTo;
     }
     return created;
+  }
+  /* al reanudar, lo vencido durante la pausa no se genera */
+  function togglePause(r, now = today()) {
+    r.paused = !r.paused;
+    const y = addDays(now, -1);
+    if (!r.paused && r.auto && !(r.lastGen > y)) r.lastGen = y;
   }
   const monthlyEquivalent = r => r.amt * ({ day: 30.4375, week: 4.345, month: 1, year: 1 / 12 }[r.every] || 1) / Math.max(1, r.interval | 0 || 1);
   function upcoming(state, days = 30, from = today()) {
@@ -286,7 +299,7 @@
 
   /* ---------- CSV ---------- */
   function toCSV(rows) {
-    const esc = v => { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    const esc = v => { const num = typeof v === 'number'; v = v == null ? '' : String(v); if (!num && /^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n;]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
     return rows.map(r => r.map(esc).join(',')).join('\r\n');
   }
   function parseCSV(text) {
@@ -311,21 +324,25 @@
     const lc = s.lastIndexOf(','), ld = s.lastIndexOf('.');
     if (lc > -1 && ld > -1) s = lc > ld ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
     else if (lc > -1) s = /,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
+    else if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
     const n = parseFloat(s); return neg ? -n : n;
   }
-  function parseDateAny(s) {
+  /* true si alguna fecha de la columna solo puede ser MM/DD */
+  const guessMDY = (rows, col) => rows.some(r => { const m = String(r[col] || '').trim().match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.]\d{4}/); return !!m && +m[2] > 12; });
+  function parseDateAny(s, mdy) {
     s = String(s).trim(); let m;
     if ((m = s.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
-    if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))) return `${m[3]}-${pad(+m[2])}-${pad(+m[1])}`;
+    if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))) return `${m[3]}-${pad(+m[mdy ? 1 : 2])}-${pad(+m[mdy ? 2 : 1])}`;
     return null;
   }
   /* mapa: {date,amount,note,cat,kind?} índices de columna; devuelve movimientos listos (sin id de cuenta) */
   function csvToTx(rows, map, hasHeader = true) {
     const out = [], bad = [];
+    const typeCol = hasHeader ? (rows[0] || []).findIndex(h => String(h).trim().toLowerCase() === 'type') : -1; // columna del CSV propio
     rows.slice(hasHeader ? 1 : 0).forEach((r, i) => {
-      const date = parseDateAny(r[map.date] || ''), n = parseAmount(r[map.amount] || '');
-      if (!date || !validDate(date) || !Number.isFinite(n) || n === 0) { bad.push(i + 1); return; }
-      out.push({ date, amt: round2(Math.abs(n)), kind: n < 0 ? 'exp' : 'inc', note: String(r[map.note] || '').slice(0, LIMITS.text), catName: map.cat != null ? String(r[map.cat] || '') : '' });
+      const date = parseDateAny(r[map.date] || '', map.mdy), n = parseAmount(r[map.amount] || ''), type = typeCol < 0 ? '' : String(r[typeCol] || '').trim().toLowerCase();
+      if (type === 'xfer' || !date || !validDate(date) || !Number.isFinite(n) || n === 0) { bad.push(i + 1); return; }
+      out.push({ date, amt: round2(Math.abs(n)), kind: type === 'exp' || type === 'inc' ? type : n < 0 ? 'exp' : 'inc', note: String(r[map.note] || '').slice(0, LIMITS.text), catName: map.cat != null ? String(r[map.cat] || '') : '' });
     });
     return { out, bad };
   }
@@ -383,5 +400,5 @@
   function versionParts(v) { if (typeof v !== 'string' || !/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.test(v)) throw Error('bad-version'); return v.split('.').map(Number); }
   function newer(a, b) { const x = versionParts(a), y = versionParts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; }
 
-  return { LIQUID, LIMITS, pad, iso, parse, today, addDays, monthOf, daysIn, addMonths, diffDays, validDate, uid, round2, emptyState, seedCats, DEFAULT_CATS, toBase, accountBalance, totals, monthSummary, budgetStatus, occurrences, applyDueRecurring, monthlyEquivalent, upcoming, forecast, safeToSpend, debtPlan, goalInfo, sharedBalances, healthScore, detectSubscriptions, insights, whatIf, compound, snapshotWorth, toCSV, parseCSV, parseAmount, parseDateAny, csvToTx, sanitize, encryptBackup, decryptBackup, hashPin, versionParts, newer, b64, unb64 };
+  return { LIQUID, LIMITS, pad, iso, parse, today, addDays, monthOf, daysIn, addMonths, diffDays, validDate, uid, round2, emptyState, seedCats, DEFAULT_CATS, toBase, convert, togglePause, guessMDY, accountBalance, totals, monthSummary, budgetStatus, occurrences, applyDueRecurring, monthlyEquivalent, upcoming, forecast, safeToSpend, debtPlan, goalInfo, sharedBalances, healthScore, detectSubscriptions, insights, whatIf, compound, snapshotWorth, toCSV, parseCSV, parseAmount, parseDateAny, csvToTx, sanitize, encryptBackup, decryptBackup, hashPin, versionParts, newer, b64, unb64 };
 });

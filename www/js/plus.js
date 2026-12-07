@@ -114,7 +114,7 @@
 
   /* ---------- Ctrl K ---------- */
   function palette() {
-    if (document.getElementById('pl-pal') || !L.st() || !L.st().accounts) return;
+    if (document.getElementById('lock') || document.getElementById('pl-pal') || !L.st() || !L.st().accounts) return;
     const items = [{ l: t('q_exp'), run: () => L.txForm(null, { kind: 'exp' }) }, { l: t('q_inc'), run: () => L.txForm(null, { kind: 'inc' }) }, { l: t('q_xfer'), run: () => L.txForm(null, { kind: 'xfer' }) }, ...['home', 'tx', 'budget', 'plan', 'goals', 'debts', 'shared', 'accounts', 'reports', 'settings'].map(p => ({ l: t('nav_' + p), run: () => L.go(p) }))];
     const box = document.createElement('div'); box.id = 'pl-pal'; box.innerHTML = `<div class="pl-card" role="dialog" aria-label="${esc(t('pal_ph'))}"><input type="text" placeholder="${esc(t('pal_ph'))}" autocomplete="off"><ul></ul></div>`;
     document.body.append(box);

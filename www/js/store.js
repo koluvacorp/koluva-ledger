@@ -83,7 +83,9 @@
   function touch() { dirty = true; onStatus('pending'); clearTimeout(timer); timer = setTimeout(write, 350); }
   async function flush() { clearTimeout(timer); await write(); }
   function replace(s) { state = s; touch(); }
-  window.LedgerStore = { Host, init, touch, flush, replace, get state() { return state; }, set onStatus(f) { onStatus = f; }, verifyManifest };
+  /* guarda dos veces: el segundo pisa el .bak con el estado nuevo en todas las plataformas */
+  async function wipe(s) { replace(s); await flush(); touch(); await flush(); }
+  window.LedgerStore = { wipe, Host, init, touch, flush, replace, get state() { return state; }, set onStatus(f) { onStatus = f; }, verifyManifest };
   addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
   addEventListener('pagehide', () => { flush(); });
 })();

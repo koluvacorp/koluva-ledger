@@ -14,6 +14,10 @@ import androidx.core.content.ContextCompat;
 
 public class ReminderReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context ctx, Intent intent) {
+        if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) { // Android borra las alarmas al reiniciar
+            try { LedgerNative.arm(ctx, ctx.getSharedPreferences("ledger", Context.MODE_PRIVATE).getString("alarm_items", "[]")); } catch (Exception e) { /* se reprograman al abrir la app */ }
+            return;
+        }
         show(ctx, intent.getIntExtra("id", 1), intent.getStringExtra("title"), intent.getStringExtra("body"));
     }
     static void show(Context ctx, int id, String title, String body) {

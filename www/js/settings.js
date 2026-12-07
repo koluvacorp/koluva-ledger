@@ -57,15 +57,17 @@
         if (typeof pass !== 'string') return; next = await C.decryptBackup(f.text, pass);
       } else next = C.sanitize(JSON.parse(f.text));
     } catch (e) { return L.toast(e.message === 'bad-pass' ? t('err_bad-pass') : t('err_file')); }
-    if (!(await L.confirm(t('import_confirm', { a: next.tx.length, b: next.accounts.length })))) return;
-    const bak = JSON.stringify(st()); try { await Host.saveFile(`koluva-ledger-before-import-${C.today()}.json`, bak, 'application/json'); } catch {}
+    const ok = await L.modal({ title: t('confirm'), body: `<p>${esc(t('import_confirm', { a: next.tx.length, b: next.accounts.length }))}</p><div class="form">${L.field('copy', t('import_copy'), 'checkbox', true, { full: true })}</div>`, actions: [{ label: t('cancel'), fn: () => 'no' }, { label: t('ok'), kind: 'pri', fn: root => ({ copy: L.data(root).copy }) }] });
+    if (!ok || ok === 'no') return;
+    // si se pidió la copia y no se guardó, no se reemplaza nada
+    if (ok.copy) { try { if (!(await Host.saveFile(`koluva-ledger-before-import-${C.today()}.json`, JSON.stringify(st()), 'application/json'))) return; } catch (e) { return L.toast(L.errMsg(e)); } }
     S.replace(next); C.snapshotWorth(next); L.applyPrefs(); L.render(); L.toast(t('imported_ok'));
   };
   L.acts.wipe = async () => {
     if (!(await L.confirm(t('wipe_confirm'), t('delete')))) return;
     const txt = await L.modal({ title: t('wipe_title'), body: `<p>${esc(t('wipe_type', { w: 'BORRAR' }))}</p><div class="form">${L.field('w', '', 'text', '', { full: true })}</div>`, actions: [{ label: t('cancel'), fn: () => 'no' }, { label: t('delete'), kind: 'danger', fn: root => L.data(root).w.toUpperCase() === 'BORRAR' || L.data(root).w.toUpperCase() === 'DELETE' ? true : false }] });
     if (txt !== true) return;
-    const lang = st().settings.lang; const s = C.emptyState(lang); C.seedCats(s, lang); s.settings.tourDone = true; S.replace(s); L.applyPrefs(); L.go('home');
+    const lang = st().settings.lang; const s = C.emptyState(lang); C.seedCats(s, lang); s.settings.tourDone = true; const saved = S.wipe(s); L.applyPrefs(); L.go('home'); L.schedule(); await saved;
   };
 
   /* ---------- PIN ---------- */
@@ -75,6 +77,7 @@
   };
   L.acts.pinoff = async () => { if (!(await L.confirm(t('pin_off_confirm')))) return; st().settings.pin = null; L.changed(); };
   let fails = 0, until = 0, lockTimer = null, pinBusy = false;
+  const setInert = on => ['app', 'toast'].forEach(id => { document.getElementById(id).inert = on; });
   L.lock = () => {
     if (!st().settings.pin || document.getElementById('lock')) return;
     const layer = document.getElementById('layer'); let v = '', message = '', messageKind = '';
@@ -101,7 +104,7 @@
           fails = 0; clearInterval(lockTimer); lockTimer = null;
           setMessage(t('pin_success'), 'success'); if (L.motionOn() && !matchMedia('(prefers-reduced-motion: reduce)').matches) el.classList.add('pin-unlock');
           if (L.motionOn() && !matchMedia('(prefers-reduced-motion: reduce)').matches) await new Promise(resolve => setTimeout(resolve, 520));
-          el.remove(); return;
+          setInert(false); el.remove(); return;
         }
         v = ''; fails++;
         if (fails >= 5) {
@@ -118,6 +121,7 @@
     };
     el.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (!b || pinBusy || Date.now() < until) return; const k = b.dataset.k; if (k === 'del') v = v.slice(0, -1); else if (k === 'ok') return tryPin(); else if (v.length < 8) v += k; message = ''; messageKind = ''; draw(); });
     el.addEventListener('keydown', e => { if (pinBusy || Date.now() < until) return; if (/^\d$/.test(e.key) && v.length < 8) { v += e.key; message = ''; messageKind = ''; draw(); } else if (e.key === 'Backspace') { v = v.slice(0, -1); message = ''; messageKind = ''; draw(); } else if (e.key === 'Enter') tryPin(); });
+    L.closeModal(); document.getElementById('pl-pal')?.remove(); setInert(true);
     el.tabIndex = -1; draw(); layer.append(el); el.focus();
     lockTimer = setInterval(() => { if (document.getElementById('lock') && until > Date.now()) setMessage(t('pin_wait', { s: Math.ceil((until - Date.now()) / 1000) }), 'error'); }, 1000);
   };

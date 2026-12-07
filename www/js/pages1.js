@@ -7,6 +7,12 @@
   const curList = `<datalist id="curs">${L.CURS.map(c => `<option value="${c}">`).join('')}</datalist>`;
   L.curList = curList;
   const month = () => L.ym;
+  /* moneda distinta de la base: sin tasa se sumaría 1:1 */
+  L.rateField = () => L.field('rate', t('rate_opt', { cur: st().settings.currency }), 'number', '', { full: true });
+  L.saveRate = (cur, value) => {
+    if (cur === st().settings.currency) return;
+    const v = L.num(value); if (v > 0) st().rates[cur] = v; else if (!(st().rates[cur] > 0)) throw Error('rate');
+  };
 
   /* ---------- formulario de movimiento ---------- */
   L.txForm = async (tx, preset = {}) => {
@@ -42,7 +48,7 @@
       if (!C.validDate(d.date)) throw Error('date');
       const rec = { id: tx ? tx.id : C.uid(), date: d.date, amt: C.round2(amt), kind, acc: d.acc, cat: kind === 'xfer' ? '' : (d.cat || ''), note: d.note.slice(0, 200), tags: (d.tags || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 10) };
       if (!L.acc(rec.acc)) throw Error('account');
-      if (kind === 'xfer') { if (!d.to || d.to === d.acc || !L.acc(d.to)) throw Error('xfer'); rec.to = d.to; const ta = L.num(d.toAmt); if (L.cur(d.to) !== L.cur(d.acc) && ta > 0) rec.toAmt = C.round2(ta); }
+      if (kind === 'xfer') { if (!d.to || d.to === d.acc || !L.acc(d.to)) throw Error('xfer'); rec.to = d.to; const ta = L.num(d.toAmt); if (L.cur(d.to) !== L.cur(d.acc)) { if (!(ta > 0)) throw Error('received'); rec.toAmt = C.round2(ta); } }
       if (tx) { const i = st().tx.findIndex(x => x.id === tx.id); if (tx.rec) { rec.rec = tx.rec; rec.tags = [...new Set([...rec.tags, 'auto'])]; } st().tx[i] = rec; }
       else { if (st().tx.length >= C.LIMITS.tx) throw Error('limit'); st().tx.push(rec); }
       L.changed(); L.toast(t('saved'));
@@ -115,7 +121,7 @@
       <label class="f"><span class="sr">${t('account')}</span><select data-chg="txf" name="acc"><option value="">${t('all_accounts')}</option>${s.accounts.map(a => `<option value="${a.id}"${f.acc === a.id ? ' selected' : ''}>${esc(a.name)}</option>`).join('')}</select></label>
       <label class="f"><span class="sr">${t('category')}</span><select data-chg="txf" name="cat"><option value="">${t('all_cats')}</option>${s.cats.map(c => `<option value="${c.id}"${f.cat === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
       <label class="f"><span class="sr">${t('type')}</span><select data-chg="txf" name="kind"><option value="">${t('all_types')}</option>${['exp', 'inc', 'xfer'].map(k => `<option value="${k}"${f.kind === k ? ' selected' : ''}>${t('kind_' + k)}</option>`).join('')}</select></label></div>
-    ${list.length ? Object.keys(days).map(d => { const dayNet = days[d].reduce((a, x) => a + (x.kind === 'inc' ? x.amt : x.kind === 'exp' ? -x.amt : 0), 0); return `<div class="day"><span>${esc(L.date(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</span><span>${dayNet ? L.signed(dayNet) : ''}</span></div><div class="list card" style="padding:4px 14px">${days[d].map(row).join('')}</div>`; }).join('') : L.empty(t('no_tx'), t('no_tx_hint'), `<button class="btn pri" data-act="quick">${t('add')}</button>`)}`;
+    ${list.length ? Object.keys(days).map(d => { const dayNet = days[d].reduce((a, x) => a + C.toBase(s, x.kind === 'inc' ? x.amt : x.kind === 'exp' ? -x.amt : 0, L.cur(x.acc)), 0); return `<div class="day"><span>${esc(L.date(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</span><span>${dayNet ? L.signed(dayNet) : ''}</span></div><div class="list card" style="padding:4px 14px">${days[d].map(row).join('')}</div>`; }).join('') : L.empty(t('no_tx'), t('no_tx_hint'), `<button class="btn pri" data-act="quick">${t('add')}</button>`)}`;
     function row(x) {
       const cur = L.cur(x.acc), sub = x.kind === 'xfer' ? `${esc((L.acc(x.acc) || {}).name || '?')} → ${esc((L.acc(x.to) || {}).name || '?')}` : `${esc(L.catName(x.cat))} · ${esc((L.acc(x.acc) || {}).name || '?')}`;
       return `<button class="item" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left" data-act="edittx" data-id="${x.id}"><div class="tt"><b>${esc(x.note || (x.kind === 'xfer' ? t('kind_xfer') : L.catName(x.cat)))}</b><span class="small mute">${sub}${(x.tags || []).length ? ' · #' + esc(x.tags.join(' #')) : ''}</span></div><span class="amt ${x.kind === 'inc' ? 'in' : ''}">${x.kind === 'inc' ? '+' : x.kind === 'exp' ? '−' : ''}${L.money(x.amt, cur)}</span></button>`;
@@ -134,8 +140,8 @@
     let rows; try { rows = C.parseCSV(f.text); } catch { return L.toast(t('err_file')); }
     if (rows.length < 2) return L.toast(t('err_file'));
     const head = rows[0], opts = head.map((h, i) => [i, h || `#${i + 1}`]), guess = rx => { const i = head.findIndex(h => rx.test(h)); return i < 0 ? 0 : i; };
-    const ok = await L.modal({ title: t('import_csv'), body: `<p class="mute small">${t('csv_help', { n: rows.length - 1 })}</p><div class="form">${L.field('acc', t('account'), 'select', '', { options: L.accOptions() })}${L.field('date', t('date'), 'select', guess(/date|fecha|data/i), { options: opts })}${L.field('amount', t('amount'), 'select', guess(/amount|importe|monto|valor|montant/i), { options: opts })}${L.field('note', t('note'), 'select', guess(/note|desc|concept|detail|libell|hist/i), { options: opts })}${L.field('cat', t('category'), 'select', '', { options: [['', '—'], ...opts] })}</div>`,
-      actions: [{ label: t('cancel'), fn: () => 'no' }, { label: t('import'), kind: 'pri', fn: root => { const d = L.data(root); const { out, bad } = C.csvToTx(rows, { date: +d.date, amount: +d.amount, note: +d.note, cat: d.cat === '' ? null : +d.cat }); if (!out.length) throw Error('file'); if (st().tx.length + out.length > C.LIMITS.tx) throw Error('limit'); out.forEach(o => { let cid = ''; if (o.catName) { let c = st().cats.find(c => c.name.toLowerCase() === o.catName.toLowerCase() && c.kind === o.kind); if (!c) { c = { id: C.uid(), name: o.catName.slice(0, 60), kind: o.kind, budget: 0, rollover: false }; if (st().cats.length < C.LIMITS.cats) st().cats.push(c); else c = null; } cid = c ? c.id : ''; } st().tx.push({ id: C.uid(), date: o.date, amt: o.amt, kind: o.kind, acc: d.acc, cat: cid, note: o.note, tags: ['csv'] }); }); L.changed(); L.toast(t('imported', { n: out.length, bad: bad.length })); } }] });
+    const ok = await L.modal({ title: t('import_csv'), body: `<p class="mute small">${t('csv_help', { n: rows.length - 1 })}</p><div class="form">${L.field('acc', t('account'), 'select', '', { options: L.accOptions() })}${L.field('date', t('date'), 'select', guess(/date|fecha|data/i), { options: opts })}${L.field('amount', t('amount'), 'select', guess(/amount|importe|monto|valor|montant/i), { options: opts })}${L.field('note', t('note'), 'select', guess(/note|desc|concept|detail|libell|hist/i), { options: opts })}${L.field('cat', t('category'), 'select', '', { options: [['', '—'], ...opts] })}${L.field('fmt', t('date_fmt'), 'select', C.guessMDY(rows.slice(1), guess(/date|fecha|data/i)) ? 'mdy' : 'dmy', { options: [['dmy', t('fmt_dmy')], ['mdy', t('fmt_mdy')]] })}</div>`,
+      actions: [{ label: t('cancel'), fn: () => 'no' }, { label: t('import'), kind: 'pri', fn: root => { const d = L.data(root); const { out, bad } = C.csvToTx(rows, { date: +d.date, amount: +d.amount, note: +d.note, cat: d.cat === '' ? null : +d.cat, mdy: d.fmt === 'mdy' }); if (!out.length) throw Error('file'); if (st().tx.length + out.length > C.LIMITS.tx) throw Error('limit'); out.forEach(o => { let cid = ''; if (o.catName) { let c = st().cats.find(c => c.name.toLowerCase() === o.catName.toLowerCase() && c.kind === o.kind); if (!c) { c = { id: C.uid(), name: o.catName.slice(0, 60), kind: o.kind, budget: 0, rollover: false }; if (st().cats.length < C.LIMITS.cats) st().cats.push(c); else c = null; } cid = c ? c.id : ''; } st().tx.push({ id: C.uid(), date: o.date, amt: o.amt, kind: o.kind, acc: d.acc, cat: cid, note: o.note, tags: ['csv'] }); }); L.changed(); L.toast(t('imported', { n: out.length, bad: bad.length })); } }] });
   };
 
   /* ---------- CUENTAS ---------- */
@@ -144,11 +150,11 @@
     const actions = [];
     if (a) actions.push({ label: t('delete'), kind: 'danger', fn: async () => { if (st().tx.some(x => x.acc === a.id || x.to === a.id)) { a.archived = true; L.changed(); L.toast(t('archived_msg')); return true; } L.closeModal(); if (!(await L.confirm(t('confirm_delete')))) return true; st().accounts = st().accounts.filter(x => x.id !== a.id); st().rec = st().rec.filter(r => r.acc !== a.id); L.changed(); return true; } });
     actions.push({ label: t('save'), kind: 'pri', fn: root => {
-      const d = L.data(root); if (!d.name) throw Error('name'); const cur = d.cur.toUpperCase(); if (!/^[A-Z]{3}$/.test(cur)) throw Error('cur'); const open = L.num(d.open || 0); if (!Number.isFinite(open)) throw Error('amount');
+      const d = L.data(root); if (!d.name) throw Error('name'); const cur = d.cur.toUpperCase(); if (!/^[A-Z]{3}$/.test(cur)) throw Error('cur'); const open = L.num(d.open || 0); if (!Number.isFinite(open)) throw Error('amount'); L.saveRate(cur, d.rate);
       if (a) Object.assign(a, { name: d.name, type: d.type, cur, open, archived: d.archived }); else { if (st().accounts.length >= C.LIMITS.accounts) throw Error('limit'); st().accounts.push({ id: C.uid(), name: d.name, type: d.type, cur, open, archived: false }); }
       L.changed();
     } });
-    return L.modal({ title: a ? t('edit_account') : t('new_account'), body: `<div class="form">${L.field('name', t('name'), 'text', a ? a.name : '', { req: true, full: true })}${L.field('type', t('type'), 'select', a ? a.type : 'bank', { options: TYPES.map(k => [k, t('acc_' + k)]) })}${L.field('cur', t('currency'), 'text', a ? a.cur : st().settings.currency, { attrs: ' list="curs" maxlength="3" style="text-transform:uppercase"' })}${curList}${L.field('open', t('opening_balance'), 'number', a ? a.open : '', { min: -1e12 })}${a ? L.field('archived', t('archived'), 'checkbox', a.archived, { full: true }) : ''}</div>`, actions });
+    return L.modal({ title: a ? t('edit_account') : t('new_account'), body: `<div class="form">${L.field('name', t('name'), 'text', a ? a.name : '', { req: true, full: true })}${L.field('type', t('type'), 'select', a ? a.type : 'bank', { options: TYPES.map(k => [k, t('acc_' + k)]) })}${L.field('cur', t('currency'), 'text', a ? a.cur : st().settings.currency, { attrs: ' list="curs" maxlength="3" style="text-transform:uppercase"' })}${curList}${L.rateField()}${L.field('open', t('opening_balance'), 'number', a ? a.open : '', { min: -1e12 })}${a ? L.field('archived', t('archived'), 'checkbox', a.archived, { full: true }) : ''}</div>`, actions });
   };
   L.acts.accform = el => L.accForm(el && el.dataset && el.dataset.id ? L.acc(el.dataset.id) : undefined);
   L.acts.reconcile = async el => {

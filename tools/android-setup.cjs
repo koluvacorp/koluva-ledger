@@ -17,9 +17,11 @@ for (const f of ['layout/widget_ledger.xml', 'drawable/widget_ledger_bg.xml', 'v
 // manifiesto
 const mf = path.join(main, 'AndroidManifest.xml'); let m = fs.readFileSync(mf, 'utf8');
 m = m.replace('android:allowBackup="true"', 'android:allowBackup="false"');
-if (!m.includes('ReminderReceiver')) m = m.replace('</application>', '    <receiver android:name=".ReminderReceiver" android:exported="false" />\n    </application>');
+const bootReceiver = '<receiver android:name=".ReminderReceiver" android:exported="false">\n            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>\n        </receiver>';
+m = m.replace('<receiver android:name=".ReminderReceiver" android:exported="false" />', bootReceiver);
+if (!m.includes('ReminderReceiver')) m = m.replace('</application>', '    ' + bootReceiver + '\n    </application>');
 if (!m.includes('LedgerWidget')) m = m.replace('</application>', '    <receiver android:name=".LedgerWidget" android:exported="true" android:label="Koluva Ledger">\n        <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>\n        <meta-data android:name="android.appwidget.provider" android:resource="@xml/ledger_widget_info" />\n    </receiver>\n    </application>');
-for (const p of ['REQUEST_INSTALL_PACKAGES', 'POST_NOTIFICATIONS']) if (!m.includes(p)) m = m.replace('</manifest>', `    <uses-permission android:name="android.permission.${p}" />\n</manifest>`);
+for (const p of ['REQUEST_INSTALL_PACKAGES', 'POST_NOTIFICATIONS', 'RECEIVE_BOOT_COMPLETED']) if (!m.includes(p)) m = m.replace('</manifest>', `    <uses-permission android:name="android.permission.${p}" />\n</manifest>`);
 fs.writeFileSync(mf, m);
 
 // clave de firma del APK (una sola vez; se guarda fuera del repo)

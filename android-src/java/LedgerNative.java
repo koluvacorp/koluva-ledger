@@ -201,18 +201,22 @@ public class LedgerNative extends Plugin {
     }
     @PluginMethod public void schedule(PluginCall call) {
         try {
-            Context ctx = getContext(); AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            String items = call.getString("items", "[]");
+            if (new JSONArray(items).length() > 0) askPermission();
+            arm(getContext(), items); call.resolve();
+        } catch (Exception e) { call.reject("schedule"); }
+    }
+    static void arm(Context ctx, String items) throws Exception {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
             SharedPreferences sp = ctx.getSharedPreferences("ledger", Context.MODE_PRIVATE);
             for (String id : sp.getStringSet("alarms", new HashSet<>())) am.cancel(pending(ctx, Integer.parseInt(id), "", ""));
-            JSONArray arr = new JSONArray(call.getString("items", "[]")); Set<String> ids = new HashSet<>();
-            if (arr.length() > 0) askPermission();
+            JSONArray arr = new JSONArray(items); Set<String> ids = new HashSet<>();
             for (int k = 0; k < arr.length() && k < 60; k++) {
                 JSONObject o = arr.getJSONObject(k); int id = o.getInt("id"); long at = o.getLong("at");
                 if (at < System.currentTimeMillis()) continue;
                 am.set(AlarmManager.RTC_WAKEUP, at, pending(ctx, id, o.optString("title"), o.optString("body"))); ids.add(String.valueOf(id));
             }
-            sp.edit().putStringSet("alarms", ids).apply(); call.resolve();
-        } catch (Exception e) { call.reject("schedule"); }
+            sp.edit().putStringSet("alarms", ids).putString("alarm_items", items).apply();
     }
     static PendingIntent pending(Context ctx, int id, String title, String body) {
         Intent i = new Intent(ctx, ReminderReceiver.class); i.putExtra("id", id); i.putExtra("title", title); i.putExtra("body", body);

@@ -95,6 +95,7 @@
   const dlg = () => document.getElementById('modal');
   L.closeModal = () => { const d = dlg(); if (d.open) d.close(); };
   L.modal = ({ title, body, actions = [], onOpen, cls }) => new Promise(resolve => {
+    if (document.getElementById('lock')) return resolve(undefined);
     const d = dlg(); document.getElementById('mtitle').textContent = title; document.getElementById('mbody').innerHTML = body; d.className = cls || '';
     const foot = document.getElementById('mfoot'); foot.innerHTML = '';
     const close = v => { d.removeEventListener('close', onClose); if (d.open) d.close(); resolve(v); };
