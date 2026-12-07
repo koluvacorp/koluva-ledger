@@ -2,14 +2,14 @@
 
 Autogestión financiera local para **Windows** y **Android**. Sin cuenta, sin nube, sin anuncios. Marca Koluva (hexágono-escalera); isotipo propio de Ledger: tres pilares isométricos a 30° que suben como peldaños.
 
-Versión actual: **1.3.5**. Las gráficas del Resumen, Reportes y minigráficas ahora aparecen con movimiento suave; la opción de desactivar animaciones sigue funcionando.
+Versión actual: **1.3.6**. Correcciones de PIN, importación CSV, monedas, borrado total y recordatorios. La PWA de iPhone sigue en 1.3.5.
 
 ## Descarga directa
 
 | Plataforma | Enlace |
 |---|---|
-| Windows x64 | https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.5/KoluvaLedger-1.3.5-Windows-x64-Setup.exe |
-| Android (APK) | https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.5/KoluvaLedger-1.3.5-Android.apk |
+| Windows x64 | https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.6/KoluvaLedger-1.3.6-Windows-x64-Setup.exe |
+| Android (APK) | https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.6/KoluvaLedger-1.3.6-Android.apk |
 | iPhone (PWA) | https://koluva.com/ledger/app/ |
 | Todas las versiones | https://github.com/koluvacorp/koluva-ledger/releases |
 
