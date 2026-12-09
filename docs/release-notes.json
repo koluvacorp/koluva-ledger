@@ -1,4 +1,10 @@
 {
+  "1.3.7": {
+      "es": "Se corrigieron los cálculos de «podés gastar hoy», las monedas, los recurrentes, la importación (identificadores seguros), los avisos y el widget. Nuevo botón Duplicar movimiento.",
+      "en": "Fixed the \"you can spend today\" calculation, currencies, recurring items, import (safe identifiers), reminders and the widget. New Duplicate transaction button.",
+      "pt": "Corrigidos o cálculo de «pode gastar hoje», as moedas, os recorrentes, a importação (identificadores seguros), os avisos e o widget. Novo botão Duplicar lançamento.",
+      "fr": "Corrections du calcul « vous pouvez dépenser aujourd’hui », des devises, des opérations récurrentes, de l’importation (identifiants sécurisés), des rappels et du widget. Nouveau bouton Dupliquer."
+  },
   "1.3.6": {
       "es": "Más seguridad con el PIN, importación CSV más precisa (fechas, miles y tipos), cambios de moneda sin asumir 1:1, borrado total completo, copia opcional antes de importar y recordatorios corregidos.",
       "en": "Stronger PIN lock, more accurate CSV import (dates, thousands and types), currency conversion no longer assumes 1:1, full data wipe, optional backup before importing, and reminder fixes.",

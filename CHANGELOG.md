@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## 1.3.7 — 2026-12-09
+- Correcciones de auditoría: «podés gastar hoy», monedas, recurrentes, ids importados (inyección de HTML), avisos y widget. Botón Duplicar.
+- Windows: https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.7/KoluvaLedger-1.3.7-Windows-x64-Setup.exe
+- Android: https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.7/KoluvaLedger-1.3.7-Android.apk
+- PWA iPhone: pendiente, sigue en 1.3.5.
+- Verificación: suite 39/39.
+
 ## 1.3.6 — 2026-12-07
 - Correcciones de auditoría: bloqueo por PIN, importación CSV (fechas, miles, tipos), monedas sin asumir 1:1, pausa de recurrentes, borrado total, copia opcional antes de importar y recordatorios Android.
 - Windows: https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.6/KoluvaLedger-1.3.6-Windows-x64-Setup.exe
