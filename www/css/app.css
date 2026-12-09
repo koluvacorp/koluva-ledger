@@ -201,3 +201,4 @@ h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}
 button,input,select,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 #mbody,.pl-card ul{overscroll-behavior:contain}
 .day,th{font:600 13px Inter,system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important}
+.cap1{display:inline-block}td.cap1{display:table-cell}.cap1::first-letter{text-transform:uppercase}
