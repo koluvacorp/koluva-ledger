@@ -194,4 +194,10 @@ main.enter .page>*:nth-child(2){animation-delay:.05s}main.enter .page>*:nth-chil
 :root[data-motion=off].theme-reveal::after{display:none}
 @media (prefers-reduced-motion:reduce){:root[data-motion=system].theme-reveal::after{display:none}}
 .hero .eyebrow{border-left-color:#fff}
+/* fila recién duplicada; off/system ya anulan toda animación arriba */
+.item.flash{animation:ledger-flash 1.4s var(--ease)}
+@keyframes ledger-flash{0%{opacity:0;transform:translateY(-6px);box-shadow:inset 3px 0 0 var(--red)}25%{opacity:1;transform:none}80%{box-shadow:inset 3px 0 0 var(--red)}100%{box-shadow:inset 3px 0 0 transparent}}
+h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}
+button,input,select,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#mbody,.pl-card ul{overscroll-behavior:contain}
 .day,th{font:600 13px Inter,system-ui,sans-serif!important;text-transform:none!important;letter-spacing:0!important}

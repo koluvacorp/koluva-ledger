@@ -15,7 +15,10 @@
       L.render(); L.lock(); await L.opening(); if (!s.settings.tourDone && s.accounts.length === 0) await L.tour();
     }
     L.schedule(); L.checkUpdateSoon();
-    setInterval(() => { const m = C.applyDueRecurring(S.state); if (m) { S.touch(); L.render(); } }, 6 * 36e5);
+    // Android deja la app viva por días: revisar también al volver
+    const due = () => { if (C.applyDueRecurring(S.state)) L.changed(); };
+    setInterval(due, 6 * 36e5);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { due(); L.schedule(); L.pushWidget(); } });
   } catch (e) {
     const esc = v => String(v == null ? '' : v).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
     const cap = window.Capacitor, NL = String.fromCharCode(10), info = ['Koluva Ledger ' + ((window.LEDGER_CFG && window.LEDGER_CFG.version) || '?'), 'plataforma: ' + (cap && cap.getPlatform ? cap.getPlatform() : 'web'), 'navegador: ' + navigator.userAgent].join(NL);

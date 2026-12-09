@@ -31,11 +31,12 @@
     const now = C.today(), ym = C.monthOf(now), n = dayNum(now), dim = C.daysIn(ym), pm = C.addMonths(ym, -1);
     const ms = C.monthSummary(s, ym), sameLast = sum(s, exps(s, pm + '-01', pm + '-' + String(Math.min(n, C.daysIn(pm))).padStart(2, '0')));
     const avg = n ? ms.exp / n : 0, proj = avg * dim, spentDays = new Set(s.tx.filter(x => x.kind === 'exp').map(x => x.date));
-    let streak = 0; for (let d = now; streak < 365 && !spentDays.has(d); d = C.addDays(d, -1)) streak++;
+    const first = s.tx.reduce((m, x) => x.date < m ? x.date : m, s.created); // no contar días anteriores al uso
+    let streak = 0; for (let d = now; streak < 365 && d >= first && !spentDays.has(d); d = C.addDays(d, -1)) streak++;
     const todaySpent = sum(s, exps(s, now, now));
     const quick = `<div class="row pl-actions"><button class="btn pri" data-act="plq" data-k="exp">${L.icon('plus')}${esc(t('q_exp'))}</button><button class="btn" data-act="plq" data-k="inc">${L.icon('plus')}${esc(t('q_inc'))}</button><button class="btn" data-act="plq" data-k="xfer">${L.icon('tx')}${esc(t('q_xfer'))}</button></div>`;
     const strip = `<div class="grid pl-strip">${card(t('vs_last'), L.money(ms.exp), delta(ms.exp, sameLast))}${card(t('avg_day'), L.money(avg), `<small class="mute">${esc(t('proj_month', { v: L.money(proj) }))}</small>`)}${card(t('nospend'), String(streak), `<small class="mute">${esc(t('nospend_sub'))}</small>`)}${card(t('today_spent'), L.money(todaySpent))}</div>`;
-    const recent = s.tx.slice(-60).reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), goals = s.goals.slice(0, 3);
+    const recent = s.tx.slice().reverse().sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5), goals = s.goals.slice(0, 3);
     const rec = recent.length ? `<div class="list">${recent.map(x => `<div class="item"><div class="tt"><b>${esc(x.note || (x.kind === 'xfer' ? t('kind_xfer') : L.catName(x.cat)))}</b><span class="small mute">${esc(L.date(x.date))}</span></div><span class="amt ${x.kind === 'inc' ? 'in' : ''}">${x.kind === 'inc' ? '+' : x.kind === 'exp' ? '−' : ''}${L.money(x.amt, L.cur(x.acc))}</span></div>`).join('')}</div>` : `<p class="mute">${esc(t('no_tx'))}</p>`;
     const gl = goals.length ? goals.map(g => { const gi = C.goalInfo(g, now); return `<div style="margin:8px 0"><div class="row small" style="justify-content:space-between"><b>${esc(g.name)}</b><span class="mute">${L.pct(gi.pct)}</span></div><div class="bar"><i style="width:${gi.pct * 100}%"></i></div></div>`; }).join('') : `<p class="mute">${esc(t('no_goals_yet'))}</p>`;
     const extra = `<div class="grid pl-extra"><section class="card c12"><h3>${esc(t('daily_chart'))}</h3>${dailyBars(s, ym)}</section><section class="card c6"><div class="row"><h3>${esc(t('recent_tx'))}</h3><span class="sp"></span><button class="btn sm ghost" data-act="go" data-p="tx">${esc(t('see_all'))}</button></div>${rec}</section><section class="card c6"><div class="row"><h3>${esc(t('goals_prog'))}</h3><span class="sp"></span><button class="btn sm ghost" data-act="go" data-p="goals">${esc(t('see_all'))}</button></div>${gl}</section></div>`;
@@ -116,7 +117,7 @@
   function palette() {
     if (document.getElementById('lock') || document.getElementById('pl-pal') || !L.st() || !L.st().accounts) return;
     const items = [{ l: t('q_exp'), run: () => L.txForm(null, { kind: 'exp' }) }, { l: t('q_inc'), run: () => L.txForm(null, { kind: 'inc' }) }, { l: t('q_xfer'), run: () => L.txForm(null, { kind: 'xfer' }) }, ...['home', 'tx', 'budget', 'plan', 'goals', 'debts', 'shared', 'accounts', 'reports', 'settings'].map(p => ({ l: t('nav_' + p), run: () => L.go(p) }))];
-    const box = document.createElement('div'); box.id = 'pl-pal'; box.innerHTML = `<div class="pl-card" role="dialog" aria-label="${esc(t('pal_ph'))}"><input type="text" placeholder="${esc(t('pal_ph'))}" autocomplete="off"><ul></ul></div>`;
+    const box = document.createElement('div'); box.id = 'pl-pal'; box.innerHTML = `<div class="pl-card" role="dialog" aria-label="${esc(t('pal_ph'))}"><input type="text" placeholder="${esc(t('pal_ph'))}" aria-label="${esc(t('pal_ph'))}" autocomplete="off" spellcheck="false"><ul></ul></div>`;
     document.body.append(box);
     const input = box.querySelector('input'), ul = box.querySelector('ul'); let sel = 0, shown = items;
     const draw = () => { ul.innerHTML = shown.map((i, n) => `<li class="${n === sel ? 'on' : ''}" data-i="${n}">${esc(i.l)}</li>`).join(''); };
@@ -133,8 +134,10 @@
   const native = () => window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() ? window.Capacitor.Plugins && window.Capacitor.Plugins.LedgerNative : null;
   let wt = null;
   function pushWidget() {
-    const N = native(), s = st(); if (!N || !N.setWidget || !s || !s.accounts || !s.accounts.length) return;
+    const N = native(), s = st(); if (!N || !N.setWidget || !s || !s.accounts) return;
     try {
+      // sin cuentas (p. ej. tras "Borrar todo") hay que vaciarlo, no dejar importes viejos
+      if (!s.accounts.length) return N.setWidget({ title: t('w_title'), big: '—', sub: '', none: t('w_none'), rows: '[]' });
       const now = C.today(), sp = C.safeToSpend(s, now), up = C.upcoming(s, 10, now).slice(0, 3);
       N.setWidget({ title: t('w_title'), big: L.money(Math.max(0, sp.left)), sub: `${L.money(sp.perDay)} ${t('w_day')}`, none: t('w_none'), rows: JSON.stringify(up.map(u => ({ when: L.date(u.date), text: u.rec.name, amt: (u.rec.kind === 'inc' ? '+' : '−') + L.money(u.rec.amt, L.cur(u.rec.acc)) }))) });
     } catch { /* el widget es opcional */ }

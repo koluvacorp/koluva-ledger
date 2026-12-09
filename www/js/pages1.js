@@ -42,6 +42,7 @@
     };
     const actions = [];
     if (tx) actions.push({ label: t('delete'), kind: 'danger', fn: () => { L.closeModal(); L.delTx(tx.id); return true; } });
+    if (tx) actions.push({ label: t('duplicate'), fn: () => { L.dupTx(tx.id); } });
     actions.push({ label: t('save'), kind: 'pri', fn: root => {
       const d = L.data(root), amt = L.num(d.amt);
       if (!(amt > 0) || amt > 1e12) throw Error('amount');
@@ -54,6 +55,14 @@
       L.changed(); L.toast(t('saved'));
     } });
     return L.modal({ title: tx ? t('edit_tx') : t('new_tx'), body: body(), actions, onOpen: hook });
+  };
+  /* copia con fecha de hoy (el café de siempre); no hereda el vínculo con la recurrencia */
+  L.dupTx = id => {
+    const src = st().tx.find(x => x.id === id); if (!src) return;
+    if (st().tx.length >= C.LIMITS.tx) throw Error('limit');
+    const { rec, goal, ...copy } = src; copy.id = C.uid(); copy.date = C.today(); copy.tags = (src.tags || []).filter(x => !['auto', 'rec', 'csv'].includes(x));
+    st().tx.push(copy); L.flash = copy.id; L.ym = C.monthOf(copy.date); L.changed(); L.flash = null;
+    L.toast(t('duplicated'), () => { st().tx = st().tx.filter(x => x.id !== copy.id); L.changed(); });
   };
   L.delTx = id => {
     const i = st().tx.findIndex(x => x.id === id); if (i < 0) return; const [row] = st().tx.splice(i, 1);
@@ -98,8 +107,8 @@
   L.acts.safeinfo = () => {
     const sp = C.safeToSpend(st());
     L.modal({ title: t('how_calc'), body: `<p>${esc(t('safe_explain'))}</p><table><tbody>
-      <tr><td>${t('sf_liquid')}</td><td class="r">${L.money(C.totals(st()).liquid)}</td></tr><tr><td>${t('sf_in')}</td><td class="r">+ ${L.money(sp.commitIn)}</td></tr><tr><td>${t('sf_out')}</td><td class="r">− ${L.money(sp.commitOut)}</td></tr><tr><td>${t('sf_goals')}</td><td class="r">− ${L.money(sp.goals)}</td></tr>
-      <tr><td><b>${t('sf_free')}</b></td><td class="r"><b>${L.money(sp.free)}</b></td></tr><tr><td>${t('sf_days')}</td><td class="r">÷ ${sp.daysLeft}</td></tr><tr><td><b>${t('sf_perday')}</b></td><td class="r"><b>${L.money(sp.perDay)}</b></td></tr></tbody></table>`, actions: [{ label: t('close'), kind: 'pri' }] });
+      <tr><td>${t('sf_liquid')}</td><td class="r">${L.money(C.totals(st(), C.today()).liquid)}</td></tr>${sp.backToday ? `<tr><td>${t('today_spent')}</td><td class="r">+ ${L.money(sp.backToday)}</td></tr>` : ''}<tr><td>${t('sf_in')}</td><td class="r">+ ${L.money(sp.commitIn)}</td></tr><tr><td>${t('sf_out')}</td><td class="r">− ${L.money(sp.commitOut)}</td></tr><tr><td>${t('sf_goals')}</td><td class="r">− ${L.money(sp.goals)}</td></tr>
+      <tr><td><b>${t('sf_free')}</b></td><td class="r"><b>${L.money(sp.free + sp.backToday)}</b></td></tr><tr><td>${t('sf_days')}</td><td class="r">÷ ${sp.daysLeft}</td></tr><tr><td><b>${t('sf_perday')}</b></td><td class="r"><b>${L.money(sp.perDay)}</b></td></tr></tbody></table>`, actions: [{ label: t('close'), kind: 'pri' }] });
   };
   L.acts.payrec = el => {
     const r = st().rec.find(x => x.id === el.dataset.id); if (!r) return; const d = el.dataset.d;
@@ -124,7 +133,7 @@
     ${list.length ? Object.keys(days).map(d => { const dayNet = days[d].reduce((a, x) => a + C.toBase(s, x.kind === 'inc' ? x.amt : x.kind === 'exp' ? -x.amt : 0, L.cur(x.acc)), 0); return `<div class="day"><span>${esc(L.date(d, { weekday: 'long', day: 'numeric', month: 'short' }))}</span><span>${dayNet ? L.signed(dayNet) : ''}</span></div><div class="list card" style="padding:4px 14px">${days[d].map(row).join('')}</div>`; }).join('') : L.empty(t('no_tx'), t('no_tx_hint'), `<button class="btn pri" data-act="quick">${t('add')}</button>`)}`;
     function row(x) {
       const cur = L.cur(x.acc), sub = x.kind === 'xfer' ? `${esc((L.acc(x.acc) || {}).name || '?')} → ${esc((L.acc(x.to) || {}).name || '?')}` : `${esc(L.catName(x.cat))} · ${esc((L.acc(x.acc) || {}).name || '?')}`;
-      return `<button class="item" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left" data-act="edittx" data-id="${x.id}"><div class="tt"><b>${esc(x.note || (x.kind === 'xfer' ? t('kind_xfer') : L.catName(x.cat)))}</b><span class="small mute">${sub}${(x.tags || []).length ? ' · #' + esc(x.tags.join(' #')) : ''}</span></div><span class="amt ${x.kind === 'inc' ? 'in' : ''}">${x.kind === 'inc' ? '+' : x.kind === 'exp' ? '−' : ''}${L.money(x.amt, cur)}</span></button>`;
+      return `<button class="item${L.flash === x.id ? ' flash' : ''}" style="width:100%;background:none;border:0;border-bottom:1px solid var(--line);text-align:left" data-act="edittx" data-id="${x.id}"><div class="tt"><b>${esc(x.note || (x.kind === 'xfer' ? t('kind_xfer') : L.catName(x.cat)))}</b><span class="small mute">${sub}${(x.tags || []).length ? ' · #' + esc(x.tags.join(' #')) : ''}</span></div><span class="amt ${x.kind === 'inc' ? 'in' : ''}">${x.kind === 'inc' ? '+' : x.kind === 'exp' ? '−' : ''}${L.money(x.amt, cur)}</span></button>`;
     }
   };
   L.acts.edittx = el => L.txForm(st().tx.find(x => x.id === el.dataset.id));

@@ -50,6 +50,15 @@
     return round2(amt * rate(from) / rate(to));
   }
 
+  /* cambiar de moneda base re-expresa las tasas; sin la tasa de la nueva base no sirven y se piden de nuevo */
+  function rebase(state, cur) {
+    const old = state.settings.currency; if (cur === old) return;
+    const k = Number(state.rates[cur]), next = {};
+    if (k > 0) { for (const [c, v] of Object.entries(state.rates)) if (c !== cur) next[c] = v / k; next[old] = 1 / k; }
+    state.rates = next; state.settings.currency = cur;
+  }
+  const archivedAcc = (state, id) => state.accounts.some(a => a.id === id && a.archived);
+
   /* ---------- saldos ---------- */
   function accountBalance(state, id, upTo) {
     const a = state.accounts.find(x => x.id === id); if (!a) return 0;
@@ -119,7 +128,8 @@
     for (const r of state.rec) {
       if (!r.auto || r.paused) continue;
       const from = r.lastGen ? addDays(r.lastGen, 1) : r.start;
-      for (const d of occurrences(r, from, upTo)) {
+      if (r.lastGen > upTo) continue; // reloj atrasado o viaje: no retroceder, duplicaría
+      for (const d of archivedAcc(state, r.acc) ? [] : occurrences(r, from, upTo)) {
         if (state.tx.length >= LIMITS.tx) break;
         state.tx.push({ id: uid(), date: d, amt: r.amt, kind: r.kind, acc: r.acc, cat: r.cat, note: r.name, tags: ['auto'], rec: r.id }); created++;
       }
@@ -137,7 +147,7 @@
   function upcoming(state, days = 30, from = today()) {
     const to = addDays(from, days), out = [];
     for (const r of state.rec) {
-      if (r.paused) continue;
+      if (r.paused || archivedAcc(state, r.acc)) continue;
       const start = r.auto && r.lastGen ? addDays(r.lastGen, 1) : from;
       for (const d of occurrences(r, start < from ? from : start, to)) if (!(r.paid && r.paid.includes(d))) out.push({ date: d, rec: r });
     }
@@ -155,10 +165,11 @@
       const v = toBase(state, u.rec.amt, acc && acc.cur) * (u.rec.kind === 'inc' ? 1 : -1);
       ev[u.date] = (ev[u.date] || 0) + v;
     }
-    for (const g of state.goals) if (g.monthly > 0 && !g.done) { for (let i = 0; i <= days; i += 1) { const d = addDays(from, i); if (d.slice(8) === '01') ev[d] = (ev[d] || 0) - g.monthly; } }
+    for (const g of state.goals) if (g.monthly > 0 && !g.done) { for (let i = 1; i <= days; i += 1) { const d = addDays(from, i); if (d.slice(8) === '01') ev[d] = (ev[d] || 0) - g.monthly; } }
     const series = [];
     for (let i = 0; i <= days; i++) {
       const d = addDays(from, i); if (i > 0) bal += ev[d] || 0;
+      if (i === 1) bal += ev[from] || 0; // lo que vence hoy y no está pagado sigue pendiente
       series.push({ date: d, bal: round2(bal) });
       if (bal < minV) { minV = bal; minD = d; }
       if (negative === null && bal < 0) negative = d;
@@ -179,9 +190,15 @@
     const goals = state.goals.filter(g => g.monthly > 0 && !g.done).reduce((s, g) => s + g.monthly, 0);
     const budgetRoom = budgetStatus(state, ym).reduce((s, b) => s + Math.max(0, b.left), 0);
     const free = liquid + commitIn - commitOut - goals;
-    const perDay = Math.max(0, free) / daysLeft;
-    const spentToday = state.tx.filter(t => t.date === now && t.kind === 'exp').reduce((s, t) => s + toBase(state, t.amt, (state.accounts.find(a => a.id === t.acc) || {}).cur), 0);
-    return { free: round2(free), perDay: round2(perDay), daysLeft, spentToday: round2(spentToday), left: round2(perDay - spentToday), budgetRoom: round2(budgetRoom), commitOut: round2(commitOut), commitIn: round2(commitIn), goals: round2(goals) };
+    // los pagos recurrentes no son gasto del día; el gasto de hoy ya salió del saldo, se repone para no descontarlo dos veces
+    let spentToday = 0, backToday = 0;
+    for (const t of state.tx) {
+      if (t.date !== now || t.kind !== 'exp' || t.rec) continue;
+      const a = state.accounts.find(x => x.id === t.acc) || {}, v = toBase(state, t.amt, a.cur);
+      spentToday += v; if (LIQUID.includes(a.type) && !a.archived) backToday += v;
+    }
+    const perDay = Math.max(0, free + backToday) / daysLeft;
+    return { backToday: round2(backToday), free: round2(free), perDay: round2(perDay), daysLeft, spentToday: round2(spentToday), left: round2(perDay - spentToday), budgetRoom: round2(budgetRoom), commitOut: round2(commitOut), commitIn: round2(commitIn), goals: round2(goals) };
   }
 
   /* ---------- deudas: bola de nieve vs avalancha ---------- */
@@ -235,7 +252,7 @@
     const t = totals(state, now);
     const sav = inc > 0 ? Math.max(0, Math.min(1, ((inc - exp) / inc) / 0.2)) : 0;       // 20% ahorro = 100
     const emerg = Math.max(0, Math.min(1, t.liquid / (exp * 3)));                        // 3 meses = 100
-    const monthlyDebt = state.debts.reduce((s, d) => s + (Number(d.min) || 0), 0);
+    const monthlyDebt = state.debts.reduce((s, d) => s + toBase(state, Number(d.min) || 0, d.cur), 0);
     const dti = inc > 0 ? Math.max(0, Math.min(1, 1 - (monthlyDebt / inc) / 0.36)) : (monthlyDebt > 0 ? 0 : 1);
     const bs = budgetStatus(state, ym);
     const bud = bs.length ? bs.reduce((s, b) => s + (b.pct <= 1 ? 1 : Math.max(0, 1 - (b.pct - 1))), 0) / bs.length : 0.5;
@@ -285,7 +302,7 @@
   }
   function compound(principal, monthly, annualPct, years) {
     let b = principal; const r = annualPct / 1200;
-    for (let m = 0; m < years * 12; m++) b = b * (1 + r) + monthly;
+    for (let m = 0; m < Math.min(years, 100) * 12; m++) b = b * (1 + r) + monthly;
     return round2(b);
   }
 
@@ -352,6 +369,7 @@
     if (!obj || typeof obj !== 'object' || obj.v !== 1) throw Error('bad-version');
     const s = emptyState(); const str = (v, n = LIMITS.text) => String(v == null ? '' : v).slice(0, n);
     const num = v => Number.isFinite(Number(v)) ? Number(v) : 0;
+    const id = v => str(v, 32).replace(/[^\w-]/g, ''); // los ids van a atributos HTML
     const arr = (a, max) => { if (!Array.isArray(a)) return []; if (a.length > max) throw Error('too-big'); return a; };
     const st = obj.settings || {};
     s.created = validDate(obj.created) ? obj.created : today();
@@ -360,14 +378,14 @@
       pin: st.pin && typeof st.pin.salt === 'string' && typeof st.pin.hash === 'string' ? { salt: st.pin.salt.slice(0, 64), hash: st.pin.hash.slice(0, 128) } : null };
     if (s.settings.motion === 'system' && !motionChosen) s.settings.motion = 'on';
     for (const [k, v] of Object.entries(obj.rates || {})) if (/^[A-Z]{3}$/.test(k) && num(v) > 0) s.rates[k] = num(v);
-    s.accounts = arr(obj.accounts, LIMITS.accounts).map(a => ({ id: str(a.id, 32), name: str(a.name, 60), type: ['cash', 'bank', 'card', 'savings', 'wallet', 'invest'].includes(a.type) ? a.type : 'bank', cur: /^[A-Z]{3}$/.test(a.cur) ? a.cur : s.settings.currency, open: num(a.open), archived: !!a.archived }));
-    s.cats = arr(obj.cats, LIMITS.cats).map(c => ({ id: str(c.id, 32), name: str(c.name, 60), kind: c.kind === 'inc' ? 'inc' : 'exp', budget: Math.max(0, num(c.budget)), rollover: !!c.rollover, sub: !!c.sub }));
-    s.tx = arr(obj.tx, LIMITS.tx).filter(t => validDate(t.date) && num(t.amt) >= 0).map(t => ({ id: str(t.id, 32), date: t.date, amt: round2(num(t.amt)), kind: ['inc', 'exp', 'xfer'].includes(t.kind) ? t.kind : 'exp', acc: str(t.acc, 32), to: t.to ? str(t.to, 32) : undefined, toAmt: t.toAmt != null ? num(t.toAmt) : undefined, cat: str(t.cat, 32), note: str(t.note), tags: Array.isArray(t.tags) ? t.tags.slice(0, 10).map(x => str(x, 30)) : [], rec: t.rec ? str(t.rec, 32) : undefined, goal: t.goal ? str(t.goal, 32) : undefined }));
-    s.rec = arr(obj.rec, 2000).filter(r => validDate(r.start)).map(r => ({ id: str(r.id, 32), name: str(r.name, 80), kind: ['inc', 'exp'].includes(r.kind) ? r.kind : 'exp', amt: Math.abs(num(r.amt)), acc: str(r.acc, 32), cat: str(r.cat, 32), every: ['day', 'week', 'month', 'year'].includes(r.every) ? r.every : 'month', interval: Math.max(1, Math.min(60, num(r.interval) | 0 || 1)), start: r.start, end: validDate(r.end) ? r.end : undefined, auto: !!r.auto, paused: !!r.paused, lastGen: validDate(r.lastGen) ? r.lastGen : undefined, sub: !!r.sub, paid: Array.isArray(r.paid) ? r.paid.filter(validDate).slice(-36) : [] }));
-    s.goals = arr(obj.goals, 500).map(g => ({ id: str(g.id, 32), name: str(g.name, 80), target: Math.max(0, num(g.target)), saved: Math.max(0, num(g.saved)), monthly: Math.max(0, num(g.monthly)), due: validDate(g.due) ? g.due : undefined, done: !!g.done }));
-    s.debts = arr(obj.debts, 500).map(d => ({ id: str(d.id, 32), name: str(d.name, 80), bal: Math.max(0, num(d.bal)), apr: Math.max(0, Math.min(1000, num(d.apr))), min: Math.max(0, num(d.min)), cur: /^[A-Z]{3}$/.test(d.cur) ? d.cur : s.settings.currency }));
-    s.people = arr(obj.people, 200).map(p => ({ id: str(p.id, 32), name: str(p.name, 60) }));
-    s.shared = arr(obj.shared, 20000).filter(e => validDate(e.date)).map(e => ({ id: str(e.id, 32), date: e.date, desc: str(e.desc), amt: Math.max(0, num(e.amt)), paidBy: str(e.paidBy, 32), parts: Array.isArray(e.parts) ? e.parts.slice(0, 200).map(x => str(x, 32)) : [], settle: !!e.settle, from: e.from ? str(e.from, 32) : undefined, to: e.to ? str(e.to, 32) : undefined }));
+    s.accounts = arr(obj.accounts, LIMITS.accounts).map(a => ({ id: id(a.id), name: str(a.name, 60), type: ['cash', 'bank', 'card', 'savings', 'wallet', 'invest'].includes(a.type) ? a.type : 'bank', cur: /^[A-Z]{3}$/.test(a.cur) ? a.cur : s.settings.currency, open: num(a.open), archived: !!a.archived }));
+    s.cats = arr(obj.cats, LIMITS.cats).map(c => ({ id: id(c.id), name: str(c.name, 60), kind: c.kind === 'inc' ? 'inc' : 'exp', budget: Math.max(0, num(c.budget)), rollover: !!c.rollover, sub: !!c.sub }));
+    s.tx = arr(obj.tx, LIMITS.tx).filter(t => validDate(t.date) && num(t.amt) >= 0).map(t => ({ id: id(t.id), date: t.date, amt: round2(num(t.amt)), kind: ['inc', 'exp', 'xfer'].includes(t.kind) ? t.kind : 'exp', acc: id(t.acc), to: t.to ? id(t.to) : undefined, toAmt: t.toAmt != null ? num(t.toAmt) : undefined, cat: id(t.cat), note: str(t.note), tags: Array.isArray(t.tags) ? t.tags.slice(0, 10).map(x => str(x, 30)) : [], rec: t.rec ? id(t.rec) : undefined, goal: t.goal ? id(t.goal) : undefined }));
+    s.rec = arr(obj.rec, 2000).filter(r => validDate(r.start)).map(r => ({ id: id(r.id), name: str(r.name, 80), kind: ['inc', 'exp'].includes(r.kind) ? r.kind : 'exp', amt: Math.abs(num(r.amt)), acc: id(r.acc), cat: id(r.cat), every: ['day', 'week', 'month', 'year'].includes(r.every) ? r.every : 'month', interval: Math.max(1, Math.min(60, num(r.interval) | 0 || 1)), start: r.start, end: validDate(r.end) ? r.end : undefined, auto: !!r.auto, paused: !!r.paused, lastGen: validDate(r.lastGen) ? r.lastGen : undefined, sub: !!r.sub, paid: Array.isArray(r.paid) ? r.paid.filter(validDate).slice(-36) : [] }));
+    s.goals = arr(obj.goals, 500).map(g => ({ id: id(g.id), name: str(g.name, 80), target: Math.max(0, num(g.target)), saved: Math.max(0, num(g.saved)), monthly: Math.max(0, num(g.monthly)), due: validDate(g.due) ? g.due : undefined, done: !!g.done }));
+    s.debts = arr(obj.debts, 500).map(d => ({ id: id(d.id), name: str(d.name, 80), bal: Math.max(0, num(d.bal)), apr: Math.max(0, Math.min(1000, num(d.apr))), min: Math.max(0, num(d.min)), cur: /^[A-Z]{3}$/.test(d.cur) ? d.cur : s.settings.currency }));
+    s.people = arr(obj.people, 200).map(p => ({ id: id(p.id), name: str(p.name, 60) }));
+    s.shared = arr(obj.shared, 20000).filter(e => validDate(e.date)).map(e => ({ id: id(e.id), date: e.date, desc: str(e.desc), amt: Math.max(0, num(e.amt)), paidBy: id(e.paidBy), parts: Array.isArray(e.parts) ? e.parts.slice(0, 200).map(id) : [], settle: !!e.settle, from: e.from ? id(e.from) : undefined, to: e.to ? id(e.to) : undefined }));
     s.worth = arr(obj.worth, 700).filter(w => validDate(w.date)).map(w => ({ date: w.date, ym: monthOf(w.date), assets: num(w.assets), liabs: num(w.liabs), net: num(w.net) }));
     return s;
   }
@@ -400,5 +418,5 @@
   function versionParts(v) { if (typeof v !== 'string' || !/^(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})\.(0|[1-9]\d{0,5})$/.test(v)) throw Error('bad-version'); return v.split('.').map(Number); }
   function newer(a, b) { const x = versionParts(a), y = versionParts(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; }
 
-  return { LIQUID, LIMITS, pad, iso, parse, today, addDays, monthOf, daysIn, addMonths, diffDays, validDate, uid, round2, emptyState, seedCats, DEFAULT_CATS, toBase, convert, togglePause, guessMDY, accountBalance, totals, monthSummary, budgetStatus, occurrences, applyDueRecurring, monthlyEquivalent, upcoming, forecast, safeToSpend, debtPlan, goalInfo, sharedBalances, healthScore, detectSubscriptions, insights, whatIf, compound, snapshotWorth, toCSV, parseCSV, parseAmount, parseDateAny, csvToTx, sanitize, encryptBackup, decryptBackup, hashPin, versionParts, newer, b64, unb64 };
+  return { LIQUID, LIMITS, pad, iso, parse, today, addDays, monthOf, daysIn, addMonths, diffDays, validDate, uid, round2, emptyState, seedCats, DEFAULT_CATS, toBase, convert, togglePause, rebase, guessMDY, accountBalance, totals, monthSummary, budgetStatus, occurrences, applyDueRecurring, monthlyEquivalent, upcoming, forecast, safeToSpend, debtPlan, goalInfo, sharedBalances, healthScore, detectSubscriptions, insights, whatIf, compound, snapshotWorth, toCSV, parseCSV, parseAmount, parseDateAny, csvToTx, sanitize, encryptBackup, decryptBackup, hashPin, versionParts, newer, b64, unb64 };
 });

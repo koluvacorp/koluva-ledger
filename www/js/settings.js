@@ -61,13 +61,13 @@
     if (!ok || ok === 'no') return;
     // si se pidió la copia y no se guardó, no se reemplaza nada
     if (ok.copy) { try { if (!(await Host.saveFile(`koluva-ledger-before-import-${C.today()}.json`, JSON.stringify(st()), 'application/json'))) return; } catch (e) { return L.toast(L.errMsg(e)); } }
-    S.replace(next); C.snapshotWorth(next); L.applyPrefs(); L.render(); L.toast(t('imported_ok'));
+    S.replace(next); L.changed(); L.toast(t('imported_ok')); // changed() también reprograma avisos y widget
   };
   L.acts.wipe = async () => {
     if (!(await L.confirm(t('wipe_confirm'), t('delete')))) return;
     const txt = await L.modal({ title: t('wipe_title'), body: `<p>${esc(t('wipe_type', { w: 'BORRAR' }))}</p><div class="form">${L.field('w', '', 'text', '', { full: true })}</div>`, actions: [{ label: t('cancel'), fn: () => 'no' }, { label: t('delete'), kind: 'danger', fn: root => L.data(root).w.toUpperCase() === 'BORRAR' || L.data(root).w.toUpperCase() === 'DELETE' ? true : false }] });
     if (txt !== true) return;
-    const lang = st().settings.lang; const s = C.emptyState(lang); C.seedCats(s, lang); s.settings.tourDone = true; const saved = S.wipe(s); L.applyPrefs(); L.go('home'); L.schedule(); await saved;
+    const lang = st().settings.lang; const s = C.emptyState(lang); C.seedCats(s, lang); s.settings.tourDone = true; const saved = S.wipe(s); L.applyPrefs(); L.go('home'); L.schedule(); L.pushWidget(); await saved;
   };
 
   /* ---------- PIN ---------- */
@@ -132,7 +132,7 @@
   L.acts.setpref = el => { const s = st().settings; s[el.dataset.k] = el.dataset.v === undefined ? (el.type === 'checkbox' ? el.checked : el.value) : el.dataset.v; if (el.dataset.k === 'motion') s.motionChosen = true; if (el.dataset.k === 'remindDays') s.remindDays = Math.max(0, Math.min(14, parseInt(el.value) || 0)); L.changed(); L.applyPrefs(); };
   L.acts.setlang = el => { st().settings.lang = el.value; L.changed(); };
   L.acts.setname = el => { st().settings.name = el.value.slice(0, 60); S.touch(); };
-  L.acts.setcur = el => { const v = el.value.toUpperCase(); if (/^[A-Z]{3}$/.test(v)) { st().settings.currency = v; L.changed(); } else { L.toast(t('err_cur')); el.value = st().settings.currency; } };
+  L.acts.setcur = el => { const v = el.value.toUpperCase(); if (/^[A-Z]{3}$/.test(v)) { C.rebase(st(), v); L.changed(); } else { L.toast(t('err_cur')); el.value = st().settings.currency; } };
   L.acts.setrate = el => { const v = L.num(el.value); if (v > 0) { st().rates[el.name] = v; L.changed(); } else { delete st().rates[el.name]; L.changed(); } };
   L.acts.setnotify = async el => { const s = st().settings; s.notify = el.checked; if (s.notify && Host.kind === 'web') { try { await Notification.requestPermission(); } catch {} } if (s.notify && Host.kind === 'android') { try { await Host.notify(t('notif_on_title'), t('notif_on_body')); } catch {} } L.changed(); };
   let budgetSeen = new Set(); try { budgetSeen = new Set(JSON.parse(localStorage.getItem('ledger-budget-notified') || '[]')); } catch {}
@@ -176,18 +176,20 @@
     const list = [], days = s.settings.remindDays;
     for (const u of C.upcoming(s, 30)) {
       if (u.rec.auto || u.rec.kind !== 'exp') continue;
-      const at = C.parse(C.addDays(u.date, -days)); at.setHours(9, 0, 0, 0); if (at.getTime() < Date.now()) continue;
+      const at = C.parse(C.addDays(u.date, -days)); at.setHours(9, 0, 0, 0);
+      if (at.getTime() < Date.now()) { at.setTime(C.parse(u.date).setHours(9, 0, 0, 0)); if (at.getTime() < Date.now()) continue; } // anticipo ya pasado: avisar el día del pago
       list.push({ id: Math.abs([...(u.rec.id + u.date)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7)), at: at.getTime(), title: t('notif_title'), body: t('notif_body', { n: u.rec.name, v: L.money(u.rec.amt, L.cur(u.rec.acc)), d: L.date(u.date) }) });
       if (list.length >= 40) break;
     }
     Host.schedule(list);
   };
   let notified = new Set();
-  setInterval(() => { // escritorio/web: avisos mientras la app está abierta
+  const remind = () => { // escritorio/web: avisos mientras la app está abierta
     const s = S.state; if (!s || !s.settings.notify || Host.kind === 'android') return;
     const today = C.today();
     for (const u of C.upcoming(s, s.settings.remindDays)) { if (u.rec.auto || u.rec.kind !== 'exp') continue; const k = u.rec.id + u.date + today; if (notified.has(k)) continue; notified.add(k); Host.notify(t('notif_title'), t('notif_body', { n: u.rec.name, v: L.money(u.rec.amt, L.cur(u.rec.acc)), d: L.date(u.date) })); }
-  }, 30 * 60000);
+  };
+  setTimeout(remind, 15000); setInterval(remind, 30 * 60000);
 
   /* ---------- RECORRIDO ---------- */
   L.tour = async () => {

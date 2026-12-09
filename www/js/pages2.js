@@ -53,7 +53,7 @@
   L.acts.recpause = el => { const r = st().rec.find(x => x.id === el.dataset.id); C.togglePause(r); L.changed(); };
   L.acts.plantab = el => { L.ui.plan.tab = el.dataset.tab; L.render(); };
   L.acts.plandays = el => { L.ui.plan.days = +el.dataset.d; L.render(); };
-  L.acts.addsub = el => { const d = JSON.parse(el.dataset.s); L.recForm(null, { name: d.name, amt: d.amt, acc: d.acc, cat: d.cat, every: d.every, start: C.addDays(d.last, d.every === 'week' ? 7 : 30), sub: true }); };
+  L.acts.addsub = el => { const d = JSON.parse(el.dataset.s); L.recForm(null, { name: d.name, amt: d.amt, acc: d.acc, cat: d.cat, every: d.every, start: C.occurrences({ start: d.last, every: d.every }, C.addDays(d.last, 1), C.addDays(d.last, 40)).next().value, sub: true }); };
   L.acts.simcat = el => { L.ui.plan.simCat = el.value; L.render(); };
   L.acts.simpct = el => { L.ui.plan.simPct = +el.value; const o = document.getElementById('sim-out'); if (o) o.innerHTML = simOut(); document.getElementById('sim-pct').textContent = el.value + '%'; };
   L.acts.invin = el => { const i = L.ui.plan.inv; i[el.name] = Math.max(0, L.num(el.value) || 0); const o = document.getElementById('inv-out'); if (o) o.innerHTML = invOut(); };
@@ -142,7 +142,7 @@
 
   /* ---------- COMPARTIDOS ---------- */
   L.acts.personform = async () => { await L.modal({ title: t('new_person'), body: `<div class="form">${L.field('name', t('name'), 'text', '', { req: true, full: true })}</div>`, actions: [{ label: t('cancel'), fn: () => 'no' }, { label: t('save'), kind: 'pri', fn: root => { const n = L.data(root).name; if (!n) throw Error('name'); if (st().people.length >= 200) throw Error('limit'); st().people.push({ id: nextId(), name: n }); L.changed(); } }] }); };
-  L.acts.persondel = async el => { if (!(await L.confirm(t('confirm_person')))) return; const id = el.dataset.id; st().people = st().people.filter(p => p.id !== id); st().shared = st().shared.filter(e => e.paidBy !== id && e.from !== id && e.to !== id).map(e => ({ ...e, parts: (e.parts || []).filter(x => x !== id) })); L.changed(); };
+  L.acts.persondel = async el => { if (!(await L.confirm(t('confirm_person')))) return; const id = el.dataset.id; st().people = st().people.filter(p => p.id !== id); st().shared = st().shared.filter(e => e.paidBy !== id && e.from !== id && e.to !== id); L.changed(); }; // parts se conserva: quitarlo repartiría su cuota entre los demás
   L.acts.sharedform = async () => {
     const s = st(); if (!s.people.length) { L.toast(t('need_person')); return L.acts.personform(); }
     const who = [['me', t('me')], ...s.people.map(p => [p.id, p.name])];

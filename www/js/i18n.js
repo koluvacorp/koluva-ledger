@@ -10,6 +10,7 @@
     nav_settings: ['Ajustes', 'Settings', 'Ajustes', 'Réglages'], more: ['Más', 'More', 'Mais', 'Plus'],
     /* comunes */
     add: ['Agregar', 'Add', 'Adicionar', 'Ajouter'], save: ['Guardar', 'Save', 'Salvar', 'Enregistrer'], cancel: ['Cancelar', 'Cancel', 'Cancelar', 'Annuler'], close: ['Cerrar', 'Close', 'Fechar', 'Fermer'],
+    duplicate: ['Duplicar', 'Duplicate', 'Duplicar', 'Dupliquer'], duplicated: ['Duplicado con fecha de hoy.', 'Duplicated with today’s date.', 'Duplicado com a data de hoje.', 'Dupliqué avec la date du jour.'],
     delete: ['Eliminar', 'Delete', 'Excluir', 'Supprimer'], edit: ['Editar', 'Edit', 'Editar', 'Modifier'], ok: ['Aceptar', 'OK', 'OK', 'OK'], confirm: ['Confirmar', 'Confirm', 'Confirmar', 'Confirmer'],
     undo: ['Deshacer', 'Undo', 'Desfazer', 'Annuler'], view: ['Ver', 'View', 'Ver', 'Voir'], prev: ['Anterior', 'Previous', 'Anterior', 'Précédent'], next: ['Siguiente', 'Next', 'Próximo', 'Suivant'],
     skip: ['Omitir', 'Skip', 'Pular', 'Passer'], start: ['Empezar', 'Start', 'Começar', 'Commencer'], create: ['Crear', 'Create', 'Criar', 'Créer'], import: ['Importar', 'Import', 'Importar', 'Importer'],
