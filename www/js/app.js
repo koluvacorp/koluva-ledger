@@ -60,7 +60,7 @@
     const s = S.state.settings, root = document.documentElement;
     const dark = s.theme === 'dark' || (s.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
     const previousTheme = root.dataset.theme;
-    root.dataset.theme = dark ? 'dark' : 'light'; root.dataset.motion = s.motion; root.lang = s.lang;
+    root.dataset.theme = dark ? 'dark' : 'light'; root.dataset.motion = L.perf() ? 'off' : s.motion; root.toggleAttribute('data-perf', L.perf()); root.lang = s.lang;
     if (previousTheme && previousTheme !== root.dataset.theme) {
       root.classList.remove('theme-reveal-active');
       if (L.motionOn()) {
@@ -83,6 +83,13 @@
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (S.state) L.applyPrefs(); });
   L.motionOn = () => { const m = S.state.settings.motion; return m === 'on' || (m === 'system' && !matchMedia('(prefers-reduced-motion: reduce)').matches); };
   matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', () => { if (S.state?.settings.motion === 'system') L.applyPrefs(); });
+
+  /* modo rendimiento: por dispositivo, fuera de los datos sincronizables */
+  L.perf = () => { try { return localStorage.getItem('ledger.perf') === '1'; } catch { return false; } };
+  const baseMotion = L.motionOn; L.motionOn = () => !L.perf() && baseMotion();
+  const showError = e => { try { L.toast(L.t('err_action', { e: String(e?.message || e).slice(0, 160) })); } catch {} };
+  window.addEventListener('error', e => { if (e.error) showError(e.error); });
+  window.addEventListener('unhandledrejection', e => showError(e.reason));
 
   /* ---------- toasts ---------- */
   L.toast = (msg, undo, label) => {

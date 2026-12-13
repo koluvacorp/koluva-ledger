@@ -1,4 +1,5 @@
 {
+  "1.3.8": {"es":"Nuevo modo rendimiento en Ajustes: quita animaciones, sombras y desenfoques. Los errores inesperados ahora se muestran en pantalla.","en":"New performance mode in Settings: removes animations, shadows and blur. Unexpected errors are now shown on screen.","pt":"Novo modo desempenho em Ajustes: remove animações, sombras e desfoques. Erros inesperados agora aparecem na tela.","fr":"Nouveau mode performance dans les Réglages : supprime animations, ombres et flous. Les erreurs inattendues s’affichent désormais."},
   "1.3.7": {
       "es": "Se corrigieron los cálculos de «podés gastar hoy», las monedas, los recurrentes, la importación (identificadores seguros), los avisos y el widget. Nuevo botón Duplicar movimiento.",
       "en": "Fixed the \"you can spend today\" calculation, currencies, recurring items, import (safe identifiers), reminders and the widget. New Duplicate transaction button.",

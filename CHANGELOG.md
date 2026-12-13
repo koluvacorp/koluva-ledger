@@ -1,5 +1,8 @@
 # Registro de cambios
 
+## 1.3.8 — 2026-12-12
+- Modo rendimiento en Ajustes (es/en/pt/fr) y errores inesperados visibles.
+
 ## 1.3.7 — 2026-12-09
 - Correcciones de auditoría: «podés gastar hoy», monedas, recurrentes, ids importados (inyección de HTML), avisos y widget. Botón Duplicar.
 - Windows: https://github.com/koluvacorp/koluva-ledger/releases/download/ledger-v1.3.7/KoluvaLedger-1.3.7-Windows-x64-Setup.exe
